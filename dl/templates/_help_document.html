@@ -11,6 +11,7 @@
             <li><a href="#ga-resolutions">GA Resolutions</a></li>
             <li><a href="#veto-list">Veto List</a></li>
             <li><a href="#veto-create-record">Creating a veto record (example)</a></li>
+            <li><a href="#veto-bulk-find-replace">Veto bulk find &amp; replace</a></li>
             <li><a href="#exporting">Exporting data</a></li>
             <li><a href="#refresh">Refresh from CDB</a></li>
             <li><a href="#troubleshooting">Troubleshooting</a></li>
@@ -25,7 +26,7 @@
                 General Assembly resolutions, and the Veto List—stored in MongoDB. Operators sign in to review data,
                 edit records where needed, export tables, and open public-style display pages.
             </p>
-            <p class="help-meta">Document version: September 2026</p>
+            <p class="help-meta">Document version: December 2026</p>
         </header>
 
         <section id="overview" class="help-section">
@@ -67,6 +68,14 @@
                     </tr>
                 </thead>
                 <tbody>
+                    <tr>
+                        <td><strong>Sidebar — Dashboard</strong></td>
+                        <td>Return to the home dashboard with module cards.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Sidebar — Users</strong></td>
+                        <td>Open user management (also available from a dashboard card).</td>
+                    </tr>
                     <tr>
                         <td><strong>Sidebar — Toggle Theme</strong></td>
                         <td>Switch dark/light appearance (saved in your browser).</td>
@@ -150,7 +159,7 @@
             <h3 id="veto-create-record">Creating a new record (example)</h3>
             <p>Use this walkthrough when adding a row by hand. The form title is <strong>Create record (EN)</strong>, <strong>Create record (FR)</strong>, or <strong>Create record (ES)</strong>, depending on the language selector at the top of the page.</p>
             <ol>
-                <li>Open <strong>Veto List</strong> from the sidebar.</li>
+                <li>Open <strong>Veto List</strong> from the dashboard (Veto List card).</li>
                 <li>Set <strong>Choose listing:</strong> (usually <code>sc_veto_list</code>) and <strong>Language:</strong> to the language you are entering first (often English).</li>
                 <li>Click <strong>Create new record</strong>.</li>
                 <li>Fill the fields below, then click <strong>Create record</strong>.</li>
@@ -243,11 +252,25 @@
             <p>Click <strong>Import from HTML</strong> on the Veto List module page to upload the three table files (English, French, Spanish <code>.htm</code>). The app parses five-column rows, merges languages by row index, and inserts into MongoDB for the selected listing.</p>
             <ul>
                 <li><strong>Dry run</strong> — parse and report counts without writing to the database.</li>
+                <li><strong>Replace listing</strong> — delete every existing row for the selected listing, then import from the three HTML files (use for a full refresh when EN/FR/ES row counts match).</li>
                 <li><strong>Skip</strong> — if <strong>Veto_id</strong> already exists for the listing, leave the MongoDB row unchanged (default).</li>
                 <li><strong>Update</strong> — if <strong>Veto_id</strong> exists, replace that record’s fields from the HTML row; new ids are inserted as usual.</li>
                 <li><strong>Insert duplicate</strong> — always add a new row even when <strong>Veto_id</strong> already exists (can create duplicates; use with care).</li>
             </ul>
-            <p>The command-line script <code>scripts/import_veto_from_html.py</code> remains available for server-side file paths.</p>
+            <p>When several HTML rows share the same draft symbol (common for older meeting-record vetoes), the importer keeps the first row on the base <strong>Veto_id</strong> and assigns suffixes such as <code>S/17172__2</code> so all parsed rows can be stored.</p>
+            <p>The command-line script <code>scripts/import_veto_from_html.py</code> supports the same workflow with <code>--replace-listing</code> for server-side file paths.</p>
+            <h3 id="veto-bulk-find-replace">Bulk find &amp; replace</h3>
+            <p>Click <strong>Bulk find &amp; replace</strong> on the Veto List module page to change the same text across many rows at once (for example, updating a URL host in <strong>Draft link (URL)</strong> fields).</p>
+            <ol>
+                <li>Set <strong>Choose listing:</strong> to the veto listing you want to change.</li>
+                <li>Click <strong>Bulk find &amp; replace</strong>.</li>
+                <li>Set <strong>Language:</strong> at the top of the page to English, French, or Spanish before opening bulk find &amp; replace. Only fields for that language are searched and updated (for example <code>draft_link_en</code> when <strong>Language</strong> is English).</li>
+                <li>Choose the <strong>Column</strong>, and for link columns the <strong>Link column part</strong> (prefix, link text, URL, sufix, or all parts). <strong>Sort date</strong> and <strong>Record id (Veto_id)</strong> are not language-specific.</li>
+                <li>Enter <strong>Find value (exact substring)</strong> and <strong>Replace with</strong>.</li>
+                <li>Click <strong>Preview matches</strong> and review the table (first 200 rows shown).</li>
+                <li>When the preview looks correct, click <strong>Apply updates to N row(s)</strong> below the preview table. That button appears only after a successful preview. If you change any setting, run preview again before applying.</li>
+            </ol>
+            <p>Applying updates without a prior preview for the same settings is not allowed. This tool only changes text on existing veto rows in <code>dl_veto_data_collection</code> for the selected listing; it does not delete rows and does not change Security Council, GA, users, or other modules. Matching is a straight substring search in the stored field text (not in the composed HTML shown in the grid). Replacing in <strong>Record id (Veto_id)</strong> is only applied when the new id would not duplicate another row in the same listing.</p>
             <h3>Field model</h3>
             <table class="help-table">
                 <thead>

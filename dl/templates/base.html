@@ -26,9 +26,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     
     <!-- Custom styles -->
-    <link href="{{url_for('static',filename='css/modern.css')}}" rel="stylesheet">
-    <link href="{{url_for('static',filename='css/sidebar.css')}}" rel="stylesheet">
-    <link href="{{url_for('static',filename='css/main.css')}}" rel="stylesheet">
+    {% set asset_v = version|default('1') %}
+    <link href="{{url_for('static',filename='css/modern.css')}}?v={{ asset_v }}" rel="stylesheet">
+    <link href="{{url_for('static',filename='css/sidebar.css')}}?v={{ asset_v }}" rel="stylesheet">
+    <link href="{{url_for('static',filename='css/main.css')}}?v={{ asset_v }}" rel="stylesheet">
     {% block extra_css %}{% endblock %}
     
     <!-- Theme initialization script -->
@@ -67,26 +68,36 @@
         <div class="sidebar-nav" id="sidebarMenu">
             <ul class="nav flex-column">
                 <li class="nav-item">
+                    <a href="{{ url_for('main.index') }}" class="nav-link">
+                        <i class="fas fa-tachometer-alt"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ url_for('main.users') }}" class="nav-link">
+                        <i class="fas fa-users"></i>
+                        <span>Users</span>
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a href="#" class="nav-link" onclick="toggleTheme()">
                         <i class="fas fa-moon" id="sidebar-theme-icon"></i>
                         <span>Toggle Theme</span>
                     </a>
                 </li>
-
                 <li class="nav-item">
                     <a href="{{ url_for('main.application_help') }}" class="nav-link">
                         <i class="fas fa-circle-question"></i>
                         <span>Help</span>
                     </a>
                 </li>
-                
                 <li class="nav-item">
                     <a href="{{url_for('main.logout')}}" class="nav-link logout-link">
                         <i class="fas fa-sign-out-alt"></i>
                         <span>Logout</span>
                     </a>
-            </li>
-          </ul>
+                </li>
+            </ul>
         </div>
     </nav>
 
@@ -152,9 +163,9 @@
       <script src="{{url_for('static',filename='js/vuejs/fields.js')}}"></script>
       <script src="{{url_for('static',filename='js/vuejs/datamodels.js')}}"></script>
       <script src="{{url_for('static',filename='js/vuejs/datasets.js')}}"></script>
-      <script src="{{url_for('static',filename='js/vuejs/datasetssecuritycounsel.js')}}"></script>
-      <script src="{{url_for('static',filename='js/vuejs/datasetgaresolutions.js')}}"></script>
-      <script src="{{url_for('static',filename='js/vuejs/datasetveto.js')}}"></script>
+      <script src="{{url_for('static',filename='js/vuejs/datasetssecuritycounsel.js')}}?v={{ asset_v }}"></script>
+      <script src="{{url_for('static',filename='js/vuejs/datasetgaresolutions.js')}}?v={{ asset_v }}"></script>
+      <script src="{{url_for('static',filename='js/vuejs/datasetveto.js')}}?v={{ asset_v }}"></script>
 
     <!-- Notification System -->
     <script src="{{url_for('static',filename='js/notification.js')}}"></script>

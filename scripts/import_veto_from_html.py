@@ -21,18 +21,31 @@ import sys
 from dotenv import load_dotenv
 from pymongo.mongo_client import MongoClient
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+_repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, _repo_root)
 
-from dl.veto_html_import import (  # noqa: E402
-    VETO_DEFAULT_LISTING_ID,
-    import_veto_records_from_html_files,
-)
+
+def _load_veto_html_import():
+    import importlib.util
+
+    path = os.path.join(_repo_root, "dl", "veto_html_import.py")
+    spec = importlib.util.spec_from_file_location("veto_html_import", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load veto_html_import from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_veto_html_import = _load_veto_html_import()
+VETO_DEFAULT_LISTING_ID = _veto_html_import.VETO_DEFAULT_LISTING_ID
+import_veto_records_from_html_files = _veto_html_import.import_veto_records_from_html_files
 
 
 def _mongodb_client() -> MongoClient:
     load_dotenv()
     uri = os.getenv("DATABASE_CONN") or os.getenv("MONGO_CS")
-    if os.environ.get("DLX_REST_LOCAL"):
+    if not uri and os.environ.get("DLX_REST_LOCAL"):
         try:
             import boto3
 
@@ -53,6 +66,11 @@ def main() -> int:
     parser.add_argument("--fr", required=True, help="Path to scact_veto_table_fr.htm")
     parser.add_argument("--es", required=True, help="Path to scact_veto_table_es.htm")
     parser.add_argument("--listing", default=VETO_DEFAULT_LISTING_ID, help="Mongo listing_id")
+    parser.add_argument(
+        "--replace-listing",
+        action="store_true",
+        help="Delete all existing records for this listing_id before import",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Parse only; do not write to MongoDB")
     conflict = parser.add_mutually_exclusive_group()
     conflict.add_argument(
@@ -72,8 +90,19 @@ def main() -> int:
     elif args.update_existing:
         on_conflict = "update"
 
+    if args.dry_run:
+        merged = _veto_html_import.parse_veto_html_files(args.en, args.fr, args.es)
+        print(f"parsed={len(merged)} dry_run=True listing_id={args.listing}")
+        return 0
+
     client = _mongodb_client()
     collection = client["DynamicListings"]["dl_veto_data_collection"]
+
+    deleted = 0
+    if args.replace_listing:
+        result = collection.delete_many({"listing_id": args.listing})
+        deleted = result.deleted_count
+        print(f"deleted={deleted} listing_id={args.listing}")
 
     stats = import_veto_records_from_html_files(
         collection,

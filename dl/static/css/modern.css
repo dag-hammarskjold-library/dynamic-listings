@@ -2617,3 +2617,12 @@ body {
     max-width: 280px !important;
   }
 }
+
+/* Dataset modules (Vue) — no legacy green alert banner */
+.dataset-vue-root .form-label {
+  font-weight: 500;
+}
+
+.dataset-vue-root .tablefont {
+  font-size: 0.875rem;
+}

@@ -74,23 +74,19 @@ function appendVetoLanguageFields(formData, languageSelected, outcome) {
 Vue.component('displaylistdatasetvetocomponent', {
   props: ['title', 'prefix'],
   template: `
-     <div class="container" style="min-height: 70vh;">
-        <div class="alert alert-success" role="alert">
-            <h3 class="alert-heading"> Dynamic Listings - {{title}} </h3>
-        </div>
-
-        <div class="container-fluid">
+     <div class="dataset-vue-root" style="min-height: 70vh;">
+        <div class="container-fluid px-0">
             <div v-if="initPage">
               <div class="row g-3">
                 <div class="col-md-6">
                   <label for="listofvetolistings" class="form-label">Choose listing:</label>
-                  <select class="form-select" id="listofvetolistings" name="listofvetolistings">
+                  <select class="form-select" id="listofvetolistings" name="listofvetolistings" @change="invalidateBulkPreview()">
                     <option v-for="listing in listingsIds" v-bind:value="listing">{{listing}}</option>
                   </select>
                 </div>
                 <div class="col-md-6">
                   <label for="listofvetolanguages" class="form-label">Language:</label>
-                  <select class="form-select" id="listofvetolanguages" name="listofvetolanguages">
+                  <select class="form-select" id="listofvetolanguages" name="listofvetolanguages" @change="invalidateBulkPreview()">
                     <option value="EN" selected="selected">English</option>
                     <option value="FR">French</option>
                     <option value="ES">Spanish</option>
@@ -104,6 +100,104 @@ Vue.component('displaylistdatasetvetocomponent', {
                   <button type="button" class="btn btn-secondary me-2" @click="renderData('listofvetolistings','listofvetolanguages')">Display</button>
                   <button type="button" class="btn btn-secondary me-2" @click="exportDataToJson('listofvetolistings')">Full JSON</button>
                   <button type="button" class="btn btn-outline-warning me-2" @click="toggleImportPanel()">Import from HTML</button>
+                  <button type="button" class="btn btn-outline-info me-2" @click="toggleBulkPanel()">Bulk find &amp; replace</button>
+                </div>
+              </div>
+              <div v-if="showBulkPanel" class="row mt-4">
+                <div class="col-12">
+                  <div class="card border-info">
+                    <div class="card-body">
+                      <h5 class="card-title">Bulk find &amp; replace</h5>
+                      <p class="text-muted small mb-3">
+                        Find a text value in the selected column (for the chosen listing) and replace it on every matching row
+                        in the veto table only. Existing rows are updated in place; no rows are deleted.
+                        Uses the <strong>Language</strong> selected above ({{ bulkPageLanguageLabel }}).
+                        Run <strong>Preview matches</strong> first to review changes, then apply from the preview section.
+                      </p>
+                      <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                          <label class="form-label">Column</label>
+                          <select v-model="bulkColumn" class="form-select" @change="onBulkColumnChange()">
+                            <option value="date">Date</option>
+                            <option value="draft">Draft</option>
+                            <option value="written_record">Written record</option>
+                            <option value="agenda_item">Agenda item</option>
+                            <option value="negative_vote">Permanent member(s) casting negative vote</option>
+                            <option value="sort_date">Sort date</option>
+                            <option value="Veto_id">Record id (Veto_id)</option>
+                          </select>
+                        </div>
+                        <div v-if="bulkIsLinkColumn" class="col-md-4">
+                          <label class="form-label">Link column part</label>
+                          <select v-model="bulkPart" class="form-select" @change="invalidateBulkPreview()">
+                            <option value="all">All parts (prefix, link text, URL, sufix)</option>
+                            <option value="prefix">Prefix</option>
+                            <option value="text">Link text</option>
+                            <option value="link">URL</option>
+                            <option value="sufix">Sufix</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                          <label class="form-label">Find value (exact substring)</label>
+                          <input type="text" class="form-control" v-model="bulkFind" placeholder="Text to search for" @input="invalidateBulkPreview()">
+                        </div>
+                        <div class="col-md-6">
+                          <label class="form-label">Replace with</label>
+                          <input type="text" class="form-control" v-model="bulkReplace" placeholder="New text" @input="invalidateBulkPreview()">
+                        </div>
+                      </div>
+                      <button type="button" class="btn btn-info me-2" :disabled="bulkInProgress" @click="runBulkPreview('listofvetolistings')">
+                        <span v-if="bulkInProgress"><i class="fas fa-spinner fa-spin me-1"></i>Working…</span>
+                        <span v-else>Preview matches</span>
+                      </button>
+                      <button type="button" class="btn btn-secondary" @click="toggleBulkPanel()">Close</button>
+                      <p v-if="bulkResultMessage" class="small mt-3 mb-0">{{ bulkResultMessage }}</p>
+                      <div v-if="bulkPreview && bulkPreview.preview && bulkPreview.preview.length" class="table-responsive mt-3">
+                        <table class="table table-sm table-bordered">
+                          <thead>
+                            <tr>
+                              <th>Veto_id</th>
+                              <th>Field</th>
+                              <th>Before</th>
+                              <th>After</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <template v-for="row in bulkPreview.preview">
+                              <tr v-for="(fld, idx) in row.fields" :key="row.Veto_id + fld.name + idx">
+                                <td v-if="idx === 0" :rowspan="row.fields.length">{{ row.Veto_id }}</td>
+                                <td><code>{{ fld.name }}</code></td>
+                                <td class="small text-break">{{ fld.before }}</td>
+                                <td class="small text-break">{{ fld.after }}</td>
+                              </tr>
+                            </template>
+                          </tbody>
+                        </table>
+                        <p v-if="bulkPreview.preview_truncated" class="text-muted small">Preview shows the first 200 matching rows only.</p>
+                      </div>
+                      <ul v-if="bulkPreview && bulkPreview.skipped && bulkPreview.skipped.length" class="small text-warning mt-2">
+                        <li v-for="(sk, i) in bulkPreview.skipped" :key="'sk'+i">{{ sk.Veto_id }}: {{ sk.reason }}</li>
+                      </ul>
+                      <div v-if="bulkPreview && bulkPreview.dry_run" class="mt-3 border-top pt-3">
+                        <p v-if="bulkPreview.records_matched === 0" class="text-muted small mb-2">
+                          No rows contain the find value in the selected fields. Adjust your settings and run <strong>Preview matches</strong> again.
+                        </p>
+                        <p v-else-if="!bulkCanApply" class="text-warning small mb-2">
+                          Listing, language, or find/replace settings changed after preview. Run <strong>Preview matches</strong> again before applying.
+                        </p>
+                        <button
+                          v-if="bulkCanApply"
+                          type="button"
+                          class="btn btn-primary"
+                          :disabled="bulkInProgress"
+                          @click="runBulkApply('listofvetolistings')">
+                          Apply updates to {{ bulkPreview.records_matched }} row(s)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div v-if="showImportPanel" class="row mt-4">
@@ -131,6 +225,10 @@ Vue.component('displaylistdatasetvetocomponent', {
                       <div class="form-check mb-2">
                         <input class="form-check-input" type="checkbox" id="vetoImportDryRun" v-model="importDryRun">
                         <label class="form-check-label" for="vetoImportDryRun">Dry run (parse only — do not write to MongoDB)</label>
+                      </div>
+                      <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="vetoImportReplace" v-model="importReplaceListing">
+                        <label class="form-check-label" for="vetoImportReplace">Replace listing — delete all existing rows for this listing before import</label>
                       </div>
                       <fieldset class="mb-3">
                         <legend class="form-label fs-6 mb-2">When <strong>Veto_id</strong> already exists for this listing</legend>
@@ -356,10 +454,36 @@ Vue.component('displaylistdatasetvetocomponent', {
       defaultListingId: 'sc_veto_list',
       showImportPanel: false,
       importDryRun: false,
+      importReplaceListing: false,
       importOnConflict: 'skip',
       importInProgress: false,
       importFiles: { en: null, fr: null, es: null },
+      showBulkPanel: false,
+      bulkColumn: 'draft',
+      bulkPart: 'all',
+      bulkFind: '',
+      bulkReplace: '',
+      bulkInProgress: false,
+      bulkPreview: null,
+      bulkPreviewParams: null,
+      bulkResultMessage: '',
     };
+  },
+
+  computed: {
+    bulkIsLinkColumn() {
+      return VETO_LINK_COLUMNS.includes(this.bulkColumn);
+    },
+    bulkPageLanguageLabel() {
+      const code = this.bulkLanguageCodeFromPage();
+      return { EN: 'English', FR: 'French', ES: 'Spanish' }[code] || code;
+    },
+    bulkCanApply() {
+      if (!this.bulkPreview || !this.bulkPreview.dry_run) return false;
+      if (!this.bulkPreview.records_matched) return false;
+      if (!this.bulkPreviewParams) return false;
+      return this.bulkPreviewParams === this.bulkCurrentParamsKey('listofvetolistings');
+    },
   },
 
   created: async function () {
@@ -394,10 +518,131 @@ Vue.component('displaylistdatasetvetocomponent', {
 
     toggleImportPanel() {
       this.showImportPanel = !this.showImportPanel;
+      if (this.showImportPanel) {
+        this.showBulkPanel = false;
+      }
       if (!this.showImportPanel) {
         this.importFiles = { en: null, fr: null, es: null };
         this.importDryRun = false;
+        this.importReplaceListing = false;
         this.importOnConflict = 'skip';
+      }
+    },
+
+    toggleBulkPanel() {
+      this.showBulkPanel = !this.showBulkPanel;
+      if (this.showBulkPanel) {
+        this.showImportPanel = false;
+      }
+      if (!this.showBulkPanel) {
+        this.invalidateBulkPreview();
+        this.bulkFind = '';
+        this.bulkReplace = '';
+      }
+    },
+
+    bulkLanguageCodeFromPage() {
+      const langEl = document.getElementById('listofvetolanguages');
+      const raw = langEl ? langEl.value : this.languageSelected;
+      return raw || 'EN';
+    },
+
+    bulkLanguageParamFromPage() {
+      return vetoFieldSuffix(this.bulkLanguageCodeFromPage());
+    },
+
+    bulkCurrentParamsKey(listingSelect) {
+      const listingEl = document.getElementById(listingSelect);
+      const listingId = listingEl ? listingEl.value : this.defaultListingId;
+      return JSON.stringify({
+        listing_id: listingId,
+        column: this.bulkColumn,
+        language: this.bulkLanguageParamFromPage(),
+        part: this.bulkPart,
+        find: this.bulkFind,
+        replace: this.bulkReplace,
+      });
+    },
+
+    invalidateBulkPreview() {
+      this.bulkPreview = null;
+      this.bulkPreviewParams = null;
+      this.bulkResultMessage = '';
+    },
+
+    onBulkColumnChange() {
+      if (!this.bulkIsLinkColumn) {
+        this.bulkPart = 'all';
+      }
+      this.invalidateBulkPreview();
+    },
+
+    buildBulkFormData(listingSelect, dryRun) {
+      const listingEl = document.getElementById(listingSelect);
+      const listingId = listingEl ? listingEl.value : this.defaultListingId;
+      const formData = new FormData();
+      formData.append('listing_id', listingId);
+      formData.append('column', this.bulkColumn);
+      formData.append('language', this.bulkLanguageParamFromPage());
+      formData.append('part', this.bulkPart);
+      formData.append('find', this.bulkFind);
+      formData.append('replace', this.bulkReplace);
+      if (dryRun) formData.append('dry_run', '1');
+      return { formData, listingId };
+    },
+
+    async runBulkPreview(listingSelect) {
+      if (!this.bulkFind) {
+        showError('Enter a find value.');
+        return;
+      }
+      const { formData, listingId } = this.buildBulkFormData(listingSelect, true);
+      this.bulkInProgress = true;
+      try {
+        const response = await fetch('./bulk_update_veto', { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!response.ok) {
+          showError(data.message || 'Preview failed.');
+          return;
+        }
+        this.bulkPreview = data;
+        this.bulkPreviewParams = this.bulkCurrentParamsKey(listingSelect);
+        this.bulkResultMessage = data.message || '';
+        showSuccess(data.message || 'Preview ready. Review the table, then apply if correct.');
+      } catch (err) {
+        showError('Preview failed: ' + err.message);
+      } finally {
+        this.bulkInProgress = false;
+      }
+    },
+
+    async runBulkApply(listingSelect) {
+      if (!this.bulkCanApply) {
+        showError('Run Preview matches with the current settings before applying.');
+        return;
+      }
+      const n = this.bulkPreview.records_matched;
+      const ok = window.confirm(
+        `Apply find/replace to ${n} row(s) in this listing? This cannot be undone from the app.`,
+      );
+      if (!ok) return;
+
+      const { formData } = this.buildBulkFormData(listingSelect, false);
+      this.bulkInProgress = true;
+      try {
+        const response = await fetch('./bulk_update_veto', { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!response.ok) {
+          showError(data.message || 'Apply failed.');
+          return;
+        }
+        showSuccess(data.message || 'Updates applied.');
+        this.bulkResultMessage = data.message || '';
+        this.invalidateBulkPreview();
+      } catch (err) {
+        showError('Apply failed: ' + err.message);
+      } finally {
+        this.bulkInProgress = false;
       }
     },
 
@@ -419,6 +664,7 @@ Vue.component('displaylistdatasetvetocomponent', {
       formData.append('fr', this.importFiles.fr);
       formData.append('es', this.importFiles.es);
       if (this.importDryRun) formData.append('dry_run', '1');
+      if (this.importReplaceListing) formData.append('replace_listing', '1');
       formData.append('on_conflict', this.importOnConflict || 'skip');
 
       this.importInProgress = true;
