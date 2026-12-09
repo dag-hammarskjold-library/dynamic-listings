@@ -1,5 +1,6 @@
 from dlx import DB
 from .config import Config
+import os
 import re
 import datetime
 import boto3
@@ -11,9 +12,16 @@ import importlib
 from collections import defaultdict
 import builtins
 
-client = boto3.client('ssm')
-uat_connect_string=client.get_parameter(Name='uatISSU-admin-connect-string')['Parameter']['Value']
-MDBclient = MongoClient(uat_connect_string)
+def _dynamic_listings_mongo_uri() -> str:
+    if os.environ.get("DLX_REST_LOCAL"):
+        uri = os.getenv("DATABASE_CONN") or os.getenv("MONGO_CS")
+        if uri:
+            return uri
+    client = boto3.client("ssm")
+    return client.get_parameter(Name="uatISSU-admin-connect-string")["Parameter"]["Value"]
+
+
+MDBclient = MongoClient(_dynamic_listings_mongo_uri())
 db = MDBclient['DynamicListings']
 coll_dl5_GARES = db['dl_ga_res_data_collection']
 coll_titles_GARES=db["dl_ga_titles"]

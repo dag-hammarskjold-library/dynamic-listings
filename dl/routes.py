@@ -1,13 +1,15 @@
 import re
 from werkzeug.security import check_password_hash, generate_password_hash
 import json
-from flask import Blueprint, jsonify, redirect, render_template,request, send_file, session,redirect
+from flask import Blueprint, jsonify, redirect, render_template, request, send_file, session, url_for
+from pymongo.errors import OperationFailure
 from pymongo.mongo_client import MongoClient
 import datetime
 from datetime import date
 from .tools import add_log
 from .refresh import refresh_scmo
 from .refresh_ga import execute_refresh_ga
+from .veto_bulk_update import bulk_update_listing, resolve_bulk_update_fields
 from .veto_html_import import (
     VETO_DEFAULT_LISTING_ID,
     VETO_COLUMN_ORDER,
@@ -35,9 +37,9 @@ load_dotenv()
 
 
 def _mongodb_client():
-    """App DB client. Local dev uses UAT SSM URI when DLX_REST_LOCAL (see .env Atlas creds)."""
+    """App DB client. Local dev: DATABASE_CONN / MONGO_CS in .env; SSM only if those are unset."""
     uri = os.getenv("DATABASE_CONN") or os.getenv("MONGO_CS")
-    if os.environ.get("DLX_REST_LOCAL"):
+    if not uri and os.environ.get("DLX_REST_LOCAL"):
         try:
             import boto3
 
@@ -69,8 +71,8 @@ def login():
     
     # check the method called
     if request.method=="GET":
-
-        # just render the login
+        if session.get("username"):
+            return redirect("index")
         return render_template("login.html")
      
     if request.method=="POST":
@@ -103,7 +105,12 @@ def login():
             "email": request.form.get("email"),
         }
 
-        results= list(my_collection.find(user))
+        try:
+            results = list(my_collection.find(user))
+        except OperationFailure:
+            error = "User not found in the database!!!"
+            return render_template("login.html", error=error)
+
         find_record=False
 
         if (len(results)==0):
@@ -134,139 +141,12 @@ def login():
                 error="User not found in the database!!!"
                 return render_template("login.html",error=error)
 
-@main.route("/login_classic", methods=["GET","POST"])
+@main.route("/login_classic", methods=["GET", "POST"])
 def login_classic():
-    
-    error=None
-    
-    # check the method called
-    if request.method=="GET":
-
-        # just render the classic login
-        return render_template("login_classic.html")
-     
-    if request.method=="POST":
-        
-        # check if it's the special user
-        if request.form.get("email") == os.getenv("DEFAULT_USER"):
-
-            #if request.form.get("password")==config["DEFAULT_USER_PWD"]:
-            if request.form.get("password") == os.getenv("DEFAULT_USER_PWD"):
-                
-                # special user
-                #add_log(datetime.datetime.now(tz=datetime.timezone.utc),config["DEFAULT_USER_NAME"],"Connected to the system!!!")
-                add_log(datetime.datetime.now(tz=datetime.timezone.utc),os.getenv("DEFAULT_USER_NAME"),"Connected to the system!!!")
-                
-                # add the username to the session
-                #session['username'] = config["DEFAULT_USER_NAME"]
-                session['username'] = os.getenv("DEFAULT_USER_NAME")
-                
-                #return render_template('index.html',user_connected=config("DEFAULT_USER_NAME"))
-                return redirect('index_classic')
-
-        
-        # check if the user exists in the database with the good password
-        
-        my_database = my_client["DynamicListings"]  
-        my_collection = my_database["dl_users_collection"]
-
-
-        user = {
-            "email": request.form.get("email"),
-        }
-
-        results= list(my_collection.find(user))
-        find_record=False
-
-        if (len(results)==0):
-            # user not found
-            error="User not found in the database!!!"
-            return render_template("login_classic.html",error=error)
-        else :
-                    
-            for result in results:
-                if check_password_hash(result["password"],request.form.get("password")):
-            
-                    # user found
-                    add_log(datetime.datetime.now(tz=datetime.timezone.utc),request.form.get("email"),"Connected to the system!!!")
-                    
-                    # add the username to the session
-                    session['username'] = result["name"]
-                    
-                    find_record=True
-
-                    if session['username']!="":
-                        return redirect('index_classic')
-                    else:
-                        return render_template("login_classic.html",error="Invalid user data")
-                    
-            if find_record==False:
-                
-                # user not found
-                error="User not found in the database!!!"
-                return render_template("login_classic.html",error=error)
-     
-    if request.method=="POST":
-        
-        # check if it's the special user
-        if request.form.get("email") == os.getenv("DEFAULT_USER"):
-
-            #if request.form.get("password")==config["DEFAULT_USER_PWD"]:
-            if request.form.get("password") == os.getenv("DEFAULT_USER_PWD"):
-                
-                # special user
-                #add_log(datetime.datetime.now(tz=datetime.timezone.utc),config["DEFAULT_USER_NAME"],"Connected to the system!!!")
-                add_log(datetime.datetime.now(tz=datetime.timezone.utc),os.getenv("DEFAULT_USER_NAME"),"Connected to the system!!!")
-                
-                # add the username to the session
-                #session['username'] = config["DEFAULT_USER_NAME"]
-                session['username'] = os.getenv("DEFAULT_USER_NAME")
-                
-                #return render_template('index.html',user_connected=config("DEFAULT_USER_NAME"))
-                return redirect('index')
-
-        
-        # check if the user exists in the database with the good password
-        
-        my_database = my_client["DynamicListings"]  
-        my_collection = my_database["dl_users_collection"]
-
-
-        user = {
-            "email": request.form.get("email"),
-        }
-
-        results= list(my_collection.find(user))
-        find_record=False
-
-        if (len(results)==0):
-            # user not found
-            error="User not found in the database!!!"
-            return render_template("login.html",error=error)
-        else :
-                    
-            for result in results:
-                if check_password_hash(result["password"],request.form.get("password")):
-            
-                    # user found
-                    add_log(datetime.datetime.now(tz=datetime.timezone.utc),request.form.get("email"),"Connected to the system!!!")
-                    
-                    # add the username to the session
-                    session['username'] = result["name"]
-                    
-                    find_record=True
-
-                    if session['username']!="":
-                        return redirect('index')
-                    else:
-                        return redirect("login.html")
-                    
-            if find_record==False:
-                
-                # user not found
-                error="User not found in the database!!!"
-                return render_template("login.html",error=error)
-                    
+    """Legacy URL — POST reuses modern login; GET redirects to modern sign-in."""
+    if request.method == "POST":
+        return login()
+    return redirect(url_for("main.login"))
 
 ####################################################################################################################
 ####################################################################################################################
@@ -313,39 +193,23 @@ def index():
 
 @main.route("/index_classic")
 def index_classic():
-    if session and session.get('username') and session['username']!="":
-        #return render_template('index.html',version=config["ACTUAL_VERSION"],session_username=session['username'])
-        return render_template('index_classic.html',version=os.getenv("ACTUAL_VERSION"),session_username=session['username'])
-    else:
-        return redirect("login_classic")
+    return redirect(url_for("main.index"))
 
 @main.route("/users_classic")
 def users_classic():
-    if session and session.get('username') and session['username']!="":
-        return render_template('users_classic.html',version=os.getenv("ACTUAL_VERSION"),session_username=session['username'])
-    else:
-        return redirect("login_classic")
+    return redirect(url_for("main.users"))
 
 @main.route("/logs_classic")
 def logs_classic():
-    if session and session.get('username') and session['username']!="":
-        return render_template('logs_classic.html',version=os.getenv("ACTUAL_VERSION"),session_username=session['username'])
-    else:
-        return redirect("login_classic")
+    return redirect(url_for("main.logs"))
 
 @main.route("/datasetSecurityCounsel_classic")
 def datasetSecurityCounsel_classic():
-    if session and session.get('username') and session['username']!="":
-        return render_template('datasetsecuritycounsel_classic.html',version=os.getenv("ACTUAL_VERSION"),session_username=session['username'])
-    else:
-        return redirect("login_classic")
+    return redirect(url_for("main.datasetSecurityCounsel"))
 
 @main.route("/datasetGAResolutions_classic")
 def datasetGAResolutions_classic():
-    if session and session.get('username') and session['username']!="":
-        return render_template('datasetgaresolutions_classic.html',version=os.getenv("ACTUAL_VERSION"),session_username=session['username'])
-    else:
-        return redirect("login_classic")
+    return redirect(url_for("main.datasetGAResolutions"))
 
 ####################################################################################################################
 ####################################################################################################################
@@ -2350,6 +2214,11 @@ def import_veto_from_html():
         return jsonify(message="One or more uploaded files are empty."), 400
 
     my_collection = my_client["DynamicListings"]["dl_veto_data_collection"]
+    replace_listing = request.form.get("replace_listing") in ("1", "true", "on", "yes")
+    deleted = 0
+    if replace_listing and not dry_run:
+        deleted = my_collection.delete_many({"listing_id": listing_id}).deleted_count
+
     stats = import_veto_records_from_html_contents(
         my_collection,
         en_content=en_content,
@@ -2372,13 +2241,127 @@ def import_veto_from_html():
     )
 
     would = "would be " if dry_run else ""
+    replace_note = ""
+    if replace_listing:
+        replace_note = (
+            f" {'Would delete' if dry_run else 'Deleted'} {deleted} existing row(s) for this listing before import. "
+        )
     return jsonify(
         message=(
-            f"{action} complete ({on_conflict}): {stats['parsed']} rows parsed, "
+            f"{action} complete ({on_conflict}):{replace_note} {stats['parsed']} rows parsed, "
             f"{stats['inserted']} {would}inserted, {stats['updated']} {would}updated, "
             f"{stats['skipped']} skipped, {stats['errors']} errors."
         ),
         stats=stats,
         dry_run=dry_run,
         on_conflict=on_conflict,
+        replace_listing=replace_listing,
+        deleted=deleted,
     )
+
+
+_VETO_BULK_PREVIEW_SESSION_KEY = "veto_bulk_preview_approved"
+
+
+def _veto_bulk_params_from_form():
+    return {
+        "listing_id": (request.form.get("listing_id") or VETO_DEFAULT_LISTING_ID).strip(),
+        "column": (request.form.get("column") or "").strip(),
+        "language": (request.form.get("language") or "en").strip().lower(),
+        "part": (request.form.get("part") or "all").strip().lower(),
+        "find": request.form.get("find") or "",
+        "replace": request.form.get("replace") or "",
+    }
+
+
+@main.route("/bulk_update_veto", methods=["POST"])
+def bulk_update_veto():
+    if not session or not session.get("username"):
+        return jsonify(message="Sign in required."), 401
+
+    params = _veto_bulk_params_from_form()
+    listing_id = params["listing_id"]
+    column = params["column"]
+    language = params["language"]
+    part = params["part"]
+    find_value = params["find"]
+    replace_value = params["replace"]
+    dry_run = request.form.get("dry_run") in ("1", "true", "on", "yes")
+
+    if not dry_run:
+        approved = session.get(_VETO_BULK_PREVIEW_SESSION_KEY)
+        if not approved:
+            return (
+                jsonify(
+                    message="Run Preview matches with these settings before applying updates.",
+                    preview_required=True,
+                ),
+                400,
+            )
+        for key in ("listing_id", "column", "language", "part", "find", "replace"):
+            if approved.get(key) != params.get(key):
+                return (
+                    jsonify(
+                        message="Preview is out of date. Run Preview matches again, then apply.",
+                        preview_stale=True,
+                    ),
+                    400,
+                )
+        if int(approved.get("records_matched") or 0) < 1:
+            return jsonify(message="Preview found no matching rows; nothing to apply."), 400
+
+    field_names = resolve_bulk_update_fields(column, language, part)
+    my_collection = my_client["DynamicListings"]["dl_veto_data_collection"]
+    records = list(my_collection.find({"listing_id": listing_id}))
+
+    def do_update(filter_doc, set_fields):
+        oid = filter_doc["_id"]
+        my_collection.update_one({"_id": oid}, {"$set": set_fields})
+
+    result = bulk_update_listing(
+        records,
+        field_names=field_names,
+        find=find_value,
+        replace=replace_value,
+        apply=not dry_run,
+        update_one=do_update if not dry_run else None,
+    )
+
+    if result.get("error"):
+        return jsonify(message=result["error"], **result), 400
+
+    action = "Preview" if dry_run else "Bulk update"
+    add_log(
+        datetime.datetime.now(tz=datetime.timezone.utc),
+        session.get("username", "unknown"),
+        (
+            f"Veto {action} find/replace on {listing_id} column={column} lang={language}: "
+            f"matched={result['records_matched']} fields={result['fields_updated']}"
+        ),
+    )
+
+    truncated = ""
+    if result.get("preview_truncated"):
+        truncated = " Preview list truncated to 200 rows."
+    skip_note = ""
+    if result.get("skipped"):
+        skip_note = f" Skipped {len(result['skipped'])} row(s) (see skipped list)."
+    message = (
+        f"{action}: scanned {result['records_scanned']} row(s), "
+        f"{result['records_matched']} would change ({result['fields_updated']} field value(s))."
+        f"{skip_note}{truncated}"
+    )
+    if not dry_run:
+        message = (
+            f"Updated {result['records_updated']} row(s) "
+            f"({result['fields_updated']} field value(s)) in {listing_id}."
+            f"{skip_note}"
+        )
+        session.pop(_VETO_BULK_PREVIEW_SESSION_KEY, None)
+    else:
+        session[_VETO_BULK_PREVIEW_SESSION_KEY] = {
+            **params,
+            "records_matched": result["records_matched"],
+        }
+
+    return jsonify(message=message, **result)

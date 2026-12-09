@@ -1,12 +1,8 @@
 Vue.component('displaylistdatasetssecuritycounselcomponent',{
     props: ["title",'prefix'],
     template: `
-     <div class="container" id="test" style="min-height: 60vh;">
-        <div class="alert alert-success" role="alert">
-            <h3 class="alert-heading"> Dynamic Listings - {{title}} </h3>
-        </div>
-        
-        <div class="container-fluid">
+     <div class="dataset-vue-root" id="test" style="min-height: 60vh;">
+        <div class="container-fluid px-0">
             <div v-if="initPage==true">
               <div class="row g-3">
                 <div class="col-md-6">

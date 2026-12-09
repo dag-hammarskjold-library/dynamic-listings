@@ -10,4 +10,5 @@ _build/
 .vs
 .env
 flask_session/
+.tools/
 

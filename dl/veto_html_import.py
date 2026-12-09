@@ -32,6 +32,7 @@ MONTHS_EN = {
 }
 
 SYMBOL_RE = re.compile(r"(S/(?:PV\.|[\d/A-Za-z.-]+))", re.IGNORECASE)
+PV_SYMBOL_RE = re.compile(r"S/PV\.\d+", re.IGNORECASE)
 ANCHOR_RE = re.compile(
     r'<a\s[^>]*href=["\']([^"\']*)["\'][^>]*>(.*?)</a>',
     re.IGNORECASE | re.DOTALL,
@@ -158,16 +159,32 @@ def parse_veto_table_rows(html_content: str) -> list[list[str]]:
 
 def extract_primary_veto_id(*cells: str) -> str:
     for cell in cells:
-        for match in SYMBOL_RE.finditer(cell):
+        pv_match = PV_SYMBOL_RE.search(cell or "")
+        if pv_match:
+            return re.sub(r"\s+", "", pv_match.group(0))
+    for cell in cells:
+        for match in SYMBOL_RE.finditer(cell or ""):
             sym = match.group(1).strip().rstrip(")")
             sym = re.sub(r"\s+", "", sym)
             if sym.upper().startswith("S/") and "PV." not in sym.upper():
                 return sym
     for cell in cells:
-        match = SYMBOL_RE.search(cell)
+        match = SYMBOL_RE.search(cell or "")
         if match:
             return re.sub(r"\s+", "", match.group(1).strip())
     return ""
+
+
+def _veto_id_with_batch_suffix(base_id: str, batch_counts: dict[str, int]) -> str:
+    """Keep the first row on base_id; suffix duplicates in one import (S/17172__2, etc.)."""
+    base = (base_id or "").strip()
+    if not base:
+        return base
+    seen = batch_counts.get(base, 0)
+    batch_counts[base] = seen + 1
+    if seen == 0:
+        return base
+    return f"{base}__{seen + 1}"
 
 
 def parse_en_display_date_to_iso(date_text: str) -> str:
@@ -355,11 +372,14 @@ def _import_merged_veto_rows(
         "skipped": 0,
         "errors": 0,
     }
+    batch_veto_ids: dict[str, int] = {}
 
     for cells_by_lang in merged_rows:
         try:
             doc = build_veto_document_from_row(cells_by_lang, listing_id=listing_id)
-            veto_id = doc.get("Veto_id") or ""
+            base_veto_id = doc.get("Veto_id") or ""
+            veto_id = _veto_id_with_batch_suffix(base_veto_id, batch_veto_ids)
+            doc["Veto_id"] = veto_id
             existing = collection.find_one({"Veto_id": veto_id, "listing_id": listing_id})
 
             if existing:

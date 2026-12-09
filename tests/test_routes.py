@@ -54,6 +54,7 @@ def test_param_routes(client, route, method):
     '/datasetsVue/executeDataset/123456789012345678901234', '/datasetVue/deleteDataset', '/refresh_data', '/refresh_data_ga',
     '/create_sc_listing', '/create_ga_listing', '/delete_sc_listing', '/create_veto_listing', '/delete_veto_listing',
     '/import_veto_from_html',
+    '/bulk_update_veto',
 ])
 def test_post_routes(client, route):
     response = client.post(route)
