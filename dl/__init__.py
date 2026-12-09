@@ -16,9 +16,17 @@ def create_app(test_config=None):
 
     app.register_blueprint(main)
     app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
-    app.config["SESSION_TYPE"] = "filesystem"
     app.config["SESSION_PERMANENT"] = False
-    Session(app)
+
+    # Filesystem sessions break on Lambda/Zappa (next request may hit another instance).
+    on_lambda = bool(os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+    if on_lambda:
+        app.config["SESSION_COOKIE_HTTPONLY"] = True
+        app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+        app.config["SESSION_COOKIE_SECURE"] = True
+    else:
+        app.config["SESSION_TYPE"] = "filesystem"
+        Session(app)
 
     @app.context_processor
     def inject_template_globals():

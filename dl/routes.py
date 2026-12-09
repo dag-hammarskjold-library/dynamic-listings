@@ -89,9 +89,8 @@ def login():
                 
                 # add the username to the session
                 #session['username'] = config["DEFAULT_USER_NAME"]
-                session['username'] = os.getenv("DEFAULT_USER_NAME")
-                
-                #return render_template('index.html',user_connected=config("DEFAULT_USER_NAME"))
+                session["username"] = os.getenv("DEFAULT_USER_NAME")
+                session.modified = True
                 return redirect(url_for("main.index"))
 
         
@@ -101,9 +100,8 @@ def login():
         my_collection = my_database["dl_users_collection"]
 
 
-        user = {
-            "email": request.form.get("email"),
-        }
+        email = (request.form.get("email") or "").strip()
+        user = {"email": email}
 
         try:
             results = list(my_collection.find(user))
@@ -126,11 +124,11 @@ def login():
                     add_log(datetime.datetime.now(tz=datetime.timezone.utc),request.form.get("email"),"Connected to the system!!!")
                     
                     # add the username to the session
-                    session['username'] = result["name"]
-                    
+                    session["username"] = result.get("name") or ""
+                    session.modified = True
                     find_record=True
 
-                    if session['username']!="":
+                    if session["username"]:
                         return redirect(url_for("main.index"))
                     else:
                         return render_template("login.html",error="Invalid user data")

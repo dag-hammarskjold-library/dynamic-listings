@@ -334,7 +334,9 @@
             <h2>11. Troubleshooting</h2>
             <h3>Cannot sign in</h3>
             <ul>
+                <li>Use the account <strong>Email Address</strong> from <strong>Users</strong>, not the display name.</li>
                 <li>Confirm email and password. Ask an administrator to reset your password in <strong>Users</strong>.</li>
+                <li>If you are sent back to the sign-in page immediately after <strong>Sign In</strong>, ask an administrator to confirm the hosted environment has a stable <code>SECRET_KEY</code> configured (required for sessions on the production deployment).</li>
                 <li>Check that MongoDB is reachable from the application environment.</li>
             </ul>
             <h3>Table is empty after Update</h3>
