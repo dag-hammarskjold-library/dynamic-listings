@@ -55,6 +55,11 @@ def test_param_routes(client, route, method):
     '/create_sc_listing', '/create_ga_listing', '/delete_sc_listing', '/create_veto_listing', '/delete_veto_listing',
     '/import_veto_from_html',
     '/bulk_update_veto',
+    '/fix_veto_dates',
+    '/bulk_update_ga',
+    '/fix_ga_dates',
+    '/bulk_update_sc',
+    '/fix_sc_dates',
 ])
 def test_post_routes(client, route):
     response = client.post(route)
