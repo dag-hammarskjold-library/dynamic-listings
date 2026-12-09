@@ -72,7 +72,7 @@ def login():
     # check the method called
     if request.method=="GET":
         if session.get("username"):
-            return redirect("index")
+            return redirect(url_for("main.index"))
         return render_template("login.html")
      
     if request.method=="POST":
@@ -92,7 +92,7 @@ def login():
                 session['username'] = os.getenv("DEFAULT_USER_NAME")
                 
                 #return render_template('index.html',user_connected=config("DEFAULT_USER_NAME"))
-                return redirect('index')
+                return redirect(url_for("main.index"))
 
         
         # check if the user exists in the database with the good password
@@ -131,14 +131,12 @@ def login():
                     find_record=True
 
                     if session['username']!="":
-                        return redirect('index')
+                        return redirect(url_for("main.index"))
                     else:
                         return render_template("login.html",error="Invalid user data")
                     
             if find_record==False:
-                
-                # user not found
-                error="User not found in the database!!!"
+                error="Incorrect password."
                 return render_template("login.html",error=error)
 
 @main.route("/login_classic", methods=["GET", "POST"])
