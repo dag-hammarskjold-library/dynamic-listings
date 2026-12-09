@@ -45,7 +45,7 @@ import_veto_records_from_html_files = _veto_html_import.import_veto_records_from
 def _mongodb_client() -> MongoClient:
     load_dotenv()
     uri = os.getenv("DATABASE_CONN") or os.getenv("MONGO_CS")
-    if not uri and os.environ.get("DLX_REST_LOCAL"):
+    if os.environ.get("DLX_REST_LOCAL"):
         try:
             import boto3
 

@@ -37,9 +37,9 @@ load_dotenv()
 
 
 def _mongodb_client():
-    """App DB client. Local dev: DATABASE_CONN / MONGO_CS in .env; SSM only if those are unset."""
+    """App DB client. Local dev uses UAT SSM URI when DLX_REST_LOCAL (see .env Atlas creds)."""
     uri = os.getenv("DATABASE_CONN") or os.getenv("MONGO_CS")
-    if not uri and os.environ.get("DLX_REST_LOCAL"):
+    if os.environ.get("DLX_REST_LOCAL"):
         try:
             import boto3
 
