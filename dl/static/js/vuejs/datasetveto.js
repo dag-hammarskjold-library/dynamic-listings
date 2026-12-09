@@ -101,6 +101,67 @@ Vue.component('displaylistdatasetvetocomponent', {
                   <button type="button" class="btn btn-secondary me-2" @click="exportDataToJson('listofvetolistings')">Full JSON</button>
                   <button type="button" class="btn btn-outline-warning me-2" @click="toggleImportPanel()">Import from HTML</button>
                   <button type="button" class="btn btn-outline-info me-2" @click="toggleBulkPanel()">Bulk find &amp; replace</button>
+                  <button type="button" class="btn btn-outline-secondary me-2" @click="toggleDatePadPanel()">Fix date day padding</button>
+                </div>
+              </div>
+              <div v-if="showDatePadPanel" class="row mt-4">
+                <div class="col-12">
+                  <div class="card border-secondary">
+                    <div class="card-body">
+                      <h5 class="card-title">Fix date day padding</h5>
+                      <p class="text-muted small mb-3">
+                        For the selected listing, pad single-digit days in the <strong>Date</strong> column to two digits
+                        (e.g. <code>7 April 2026</code> → <code>07 April 2026</code>) using the <strong>Language</strong>
+                        selected above ({{ bulkPageLanguageLabel }}). Updates existing rows only; no rows are deleted.
+                        Run <strong>Preview date fixes</strong> first, then apply from the preview section.
+                      </p>
+                      <button type="button" class="btn btn-secondary me-2" :disabled="datePadInProgress" @click="runDatePadPreview('listofvetolistings')">
+                        <span v-if="datePadInProgress"><i class="fas fa-spinner fa-spin me-1"></i>Working…</span>
+                        <span v-else>Preview date fixes</span>
+                      </button>
+                      <button type="button" class="btn btn-outline-secondary" @click="toggleDatePadPanel()">Close</button>
+                      <p v-if="datePadResultMessage" class="small mt-3 mb-0">{{ datePadResultMessage }}</p>
+                      <div v-if="datePadPreview && datePadPreview.preview && datePadPreview.preview.length" class="table-responsive mt-3">
+                        <table class="table table-sm table-bordered">
+                          <thead>
+                            <tr>
+                              <th>Veto_id</th>
+                              <th>Field</th>
+                              <th>Before</th>
+                              <th>After</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <template v-for="row in datePadPreview.preview">
+                              <tr v-for="(fld, idx) in row.fields" :key="'dp'+row.Veto_id + fld.name + idx">
+                                <td v-if="idx === 0" :rowspan="row.fields.length">{{ row.Veto_id }}</td>
+                                <td><code>{{ fld.name }}</code></td>
+                                <td class="small text-break">{{ fld.before }}</td>
+                                <td class="small text-break">{{ fld.after }}</td>
+                              </tr>
+                            </template>
+                          </tbody>
+                        </table>
+                        <p v-if="datePadPreview.preview_truncated" class="text-muted small">Preview shows the first 200 matching rows only.</p>
+                      </div>
+                      <div v-if="datePadPreview && datePadPreview.dry_run" class="mt-3 border-top pt-3">
+                        <p v-if="datePadPreview.records_matched === 0" class="text-muted small mb-2">
+                          No dates need padding for this language. Change <strong>Language</strong> or listing if needed.
+                        </p>
+                        <p v-else-if="!datePadCanApply" class="text-warning small mb-2">
+                          Listing or language changed after preview. Run <strong>Preview date fixes</strong> again before applying.
+                        </p>
+                        <button
+                          v-if="datePadCanApply"
+                          type="button"
+                          class="btn btn-primary"
+                          :disabled="datePadInProgress"
+                          @click="runDatePadApply('listofvetolistings')">
+                          Apply date fixes to {{ datePadPreview.records_matched }} row(s)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div v-if="showBulkPanel" class="row mt-4">
@@ -467,6 +528,11 @@ Vue.component('displaylistdatasetvetocomponent', {
       bulkPreview: null,
       bulkPreviewParams: null,
       bulkResultMessage: '',
+      showDatePadPanel: false,
+      datePadInProgress: false,
+      datePadPreview: null,
+      datePadPreviewParams: null,
+      datePadResultMessage: '',
     };
   },
 
@@ -483,6 +549,21 @@ Vue.component('displaylistdatasetvetocomponent', {
       if (!this.bulkPreview.records_matched) return false;
       if (!this.bulkPreviewParams) return false;
       return this.bulkPreviewParams === this.bulkCurrentParamsKey('listofvetolistings');
+    },
+    datePadParamsKey() {
+      const listingEl = document.getElementById('listofvetolistings');
+      const listingId = listingEl ? listingEl.value : this.defaultListingId;
+      return JSON.stringify({
+        listing_id: listingId,
+        language: this.bulkLanguageParamFromPage(),
+        action: 'fix_date_pad',
+      });
+    },
+    datePadCanApply() {
+      if (!this.datePadPreview || !this.datePadPreview.dry_run) return false;
+      if (!this.datePadPreview.records_matched) return false;
+      if (!this.datePadPreviewParams) return false;
+      return this.datePadPreviewParams === this.datePadParamsKey;
     },
   },
 
@@ -520,6 +601,7 @@ Vue.component('displaylistdatasetvetocomponent', {
       this.showImportPanel = !this.showImportPanel;
       if (this.showImportPanel) {
         this.showBulkPanel = false;
+        this.showDatePadPanel = false;
       }
       if (!this.showImportPanel) {
         this.importFiles = { en: null, fr: null, es: null };
@@ -533,6 +615,7 @@ Vue.component('displaylistdatasetvetocomponent', {
       this.showBulkPanel = !this.showBulkPanel;
       if (this.showBulkPanel) {
         this.showImportPanel = false;
+        this.showDatePadPanel = false;
       }
       if (!this.showBulkPanel) {
         this.invalidateBulkPreview();
@@ -568,6 +651,82 @@ Vue.component('displaylistdatasetvetocomponent', {
       this.bulkPreview = null;
       this.bulkPreviewParams = null;
       this.bulkResultMessage = '';
+      this.invalidateDatePadPreview();
+    },
+
+    invalidateDatePadPreview() {
+      this.datePadPreview = null;
+      this.datePadPreviewParams = null;
+      this.datePadResultMessage = '';
+    },
+
+    toggleDatePadPanel() {
+      this.showDatePadPanel = !this.showDatePadPanel;
+      if (this.showDatePadPanel) {
+        this.showImportPanel = false;
+        this.showBulkPanel = false;
+      }
+      if (!this.showDatePadPanel) {
+        this.invalidateDatePadPreview();
+      }
+    },
+
+    buildDatePadFormData(listingSelect, dryRun) {
+      const listingEl = document.getElementById(listingSelect);
+      const listingId = listingEl ? listingEl.value : this.defaultListingId;
+      const formData = new FormData();
+      formData.append('listing_id', listingId);
+      formData.append('language', this.bulkLanguageParamFromPage());
+      if (dryRun) formData.append('dry_run', '1');
+      return formData;
+    },
+
+    async runDatePadPreview(listingSelect) {
+      const formData = this.buildDatePadFormData(listingSelect, true);
+      this.datePadInProgress = true;
+      try {
+        const response = await fetch('./fix_veto_dates', { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!response.ok) {
+          showError(data.message || 'Preview failed.');
+          return;
+        }
+        this.datePadPreview = data;
+        this.datePadPreviewParams = this.datePadParamsKey;
+        this.datePadResultMessage = data.message || '';
+        showSuccess(data.message || 'Preview ready.');
+      } catch (err) {
+        showError('Preview failed: ' + err.message);
+      } finally {
+        this.datePadInProgress = false;
+      }
+    },
+
+    async runDatePadApply(listingSelect) {
+      if (!this.datePadCanApply) {
+        showError('Run Preview date fixes with the current listing and language before applying.');
+        return;
+      }
+      const n = this.datePadPreview.records_matched;
+      const ok = window.confirm(`Apply date padding to ${n} row(s)? Existing rows are updated only; nothing is deleted.`);
+      if (!ok) return;
+      const formData = this.buildDatePadFormData(listingSelect, false);
+      this.datePadInProgress = true;
+      try {
+        const response = await fetch('./fix_veto_dates', { method: 'POST', body: formData });
+        const data = await response.json();
+        if (!response.ok) {
+          showError(data.message || 'Apply failed.');
+          return;
+        }
+        showSuccess(data.message || 'Date fixes applied.');
+        this.datePadResultMessage = data.message || '';
+        this.invalidateDatePadPreview();
+      } catch (err) {
+        showError('Apply failed: ' + err.message);
+      } finally {
+        this.datePadInProgress = false;
+      }
     },
 
     onBulkColumnChange() {

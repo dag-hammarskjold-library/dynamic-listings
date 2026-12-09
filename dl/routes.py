@@ -9,7 +9,11 @@ from datetime import date
 from .tools import add_log
 from .refresh import refresh_scmo
 from .refresh_ga import execute_refresh_ga
+from .ga_listing_bulk import ga_date_pad_field_paths, ga_record_label, resolve_ga_bulk_fields
+from .listing_bulk_core import bulk_update_records, fix_date_fields_on_records
+from .sc_listing_bulk import resolve_sc_bulk_fields, sc_date_pad_field_paths, sc_record_label
 from .veto_bulk_update import bulk_update_listing, resolve_bulk_update_fields
+from .veto_date_pad import fix_veto_listing_dates, veto_date_field_name
 from .veto_html_import import (
     VETO_DEFAULT_LISTING_ID,
     VETO_COLUMN_ORDER,
@@ -2361,3 +2365,308 @@ def bulk_update_veto():
         }
 
     return jsonify(message=message, **result)
+
+
+_VETO_DATE_PAD_PREVIEW_SESSION_KEY = "veto_date_pad_preview_approved"
+
+
+@main.route("/fix_veto_dates", methods=["POST"])
+def fix_veto_dates():
+    if not session or not session.get("username"):
+        return jsonify(message="Sign in required."), 401
+
+    listing_id = (request.form.get("listing_id") or VETO_DEFAULT_LISTING_ID).strip()
+    language = (request.form.get("language") or "en").strip().lower()
+    dry_run = request.form.get("dry_run") in ("1", "true", "on", "yes")
+    field_name = veto_date_field_name(language)
+    if not field_name:
+        return jsonify(message="Unsupported language."), 400
+
+    params = {"listing_id": listing_id, "language": language, "action": "fix_date_pad"}
+
+    if not dry_run:
+        approved = session.get(_VETO_DATE_PAD_PREVIEW_SESSION_KEY)
+        if not approved:
+            return (
+                jsonify(
+                    message="Run Preview date fixes before applying.",
+                    preview_required=True,
+                ),
+                400,
+            )
+        for key in ("listing_id", "language", "action"):
+            if approved.get(key) != params.get(key):
+                return (
+                    jsonify(
+                        message="Preview is out of date. Run Preview date fixes again, then apply.",
+                        preview_stale=True,
+                    ),
+                    400,
+                )
+        if int(approved.get("records_matched") or 0) < 1:
+            return jsonify(message="Preview found no dates to fix; nothing to apply."), 400
+
+    my_collection = my_client["DynamicListings"]["dl_veto_data_collection"]
+    records = list(my_collection.find({"listing_id": listing_id}))
+
+    def do_update(filter_doc, set_fields):
+        my_collection.update_one({"_id": filter_doc["_id"]}, {"$set": set_fields})
+
+    result = fix_veto_listing_dates(
+        records,
+        field_name=field_name,
+        apply=not dry_run,
+        update_one=do_update if not dry_run else None,
+    )
+
+    action = "Preview date fix" if dry_run else "Date fix"
+    add_log(
+        datetime.datetime.now(tz=datetime.timezone.utc),
+        session.get("username", "unknown"),
+        (
+            f"Veto {action} on {listing_id} field={field_name}: "
+            f"matched={result['records_matched']}"
+        ),
+    )
+
+    truncated = " Preview list truncated to 200 rows." if result.get("preview_truncated") else ""
+    if dry_run:
+        message = (
+            f"{action}: scanned {result['records_scanned']} row(s), "
+            f"{result['records_matched']} date value(s) would be zero-padded."
+            f"{truncated}"
+        )
+        session[_VETO_DATE_PAD_PREVIEW_SESSION_KEY] = {
+            **params,
+            "records_matched": result["records_matched"],
+        }
+    else:
+        message = (
+            f"Updated {result['records_updated']} row(s) in {listing_id} "
+            f"({field_name}: day padded to two digits)."
+        )
+        session.pop(_VETO_DATE_PAD_PREVIEW_SESSION_KEY, None)
+
+    return jsonify(message=message, **result)
+
+
+def _listing_bulk_params_from_form():
+    return {
+        "listing_id": (request.form.get("listing_id") or "").strip(),
+        "column": (request.form.get("column") or "").strip(),
+        "language": (request.form.get("language") or "en").strip().lower(),
+        "part": (request.form.get("part") or "all").strip().lower(),
+        "find": request.form.get("find") or "",
+        "replace": request.form.get("replace") or "",
+    }
+
+
+def _listing_date_pad_params_from_form():
+    return {
+        "listing_id": (request.form.get("listing_id") or "").strip(),
+        "language": (request.form.get("language") or "en").strip().lower(),
+        "action": "fix_date_pad",
+    }
+
+
+def _run_listing_bulk_update(
+    *,
+    collection_name: str,
+    preview_session_key: str,
+    resolve_fields,
+    record_label,
+    log_label: str,
+):
+    if not session or not session.get("username"):
+        return jsonify(message="Sign in required."), 401
+
+    params = _listing_bulk_params_from_form()
+    listing_id = params["listing_id"]
+    if not listing_id:
+        return jsonify(message="Listing id is required."), 400
+
+    dry_run = request.form.get("dry_run") in ("1", "true", "on", "yes")
+
+    if not dry_run:
+        approved = session.get(preview_session_key)
+        if not approved:
+            return jsonify(message="Run Preview matches before applying updates.", preview_required=True), 400
+        for key in ("listing_id", "column", "language", "part", "find", "replace"):
+            if approved.get(key) != params.get(key):
+                return (
+                    jsonify(message="Preview is out of date. Run Preview matches again.", preview_stale=True),
+                    400,
+                )
+        if int(approved.get("records_matched") or 0) < 1:
+            return jsonify(message="Preview found no matching rows; nothing to apply."), 400
+
+    field_paths = resolve_fields(params["column"], params["language"], params["part"])
+    my_collection = my_client["DynamicListings"][collection_name]
+    records = list(my_collection.find({"listing_id": listing_id}))
+
+    def do_update(filter_doc, set_fields):
+        my_collection.update_one({"_id": filter_doc["_id"]}, {"$set": set_fields})
+
+    result = bulk_update_records(
+        records,
+        field_paths=field_paths,
+        find=params["find"],
+        replace=params["replace"],
+        apply=not dry_run,
+        update_one=do_update if not dry_run else None,
+        record_label=record_label,
+    )
+
+    if result.get("error"):
+        return jsonify(message=result["error"], **result), 400
+
+    action = "Preview" if dry_run else "Bulk update"
+    add_log(
+        datetime.datetime.now(tz=datetime.timezone.utc),
+        session.get("username", "unknown"),
+        (
+            f"{log_label} {action} on {listing_id} column={params['column']} lang={params['language']}: "
+            f"matched={result['records_matched']}"
+        ),
+    )
+
+    truncated = " Preview list truncated to 200 rows." if result.get("preview_truncated") else ""
+    if dry_run:
+        message = (
+            f"{action}: scanned {result['records_scanned']} row(s), "
+            f"{result['records_matched']} would change ({result['fields_updated']} field value(s))."
+            f"{truncated}"
+        )
+        session[preview_session_key] = {**params, "records_matched": result["records_matched"]}
+    else:
+        message = (
+            f"Updated {result['records_updated']} row(s) in {listing_id} "
+            f"({result['fields_updated']} field value(s))."
+        )
+        session.pop(preview_session_key, None)
+
+    return jsonify(message=message, **result)
+
+
+def _run_listing_date_pad(
+    *,
+    collection_name: str,
+    preview_session_key: str,
+    field_paths_fn,
+    record_label,
+    log_label: str,
+    module: str,
+):
+    if not session or not session.get("username"):
+        return jsonify(message="Sign in required."), 401
+
+    params = _listing_date_pad_params_from_form()
+    params["module"] = module
+    listing_id = params["listing_id"]
+    if not listing_id:
+        return jsonify(message="Listing id is required."), 400
+
+    language = params["language"]
+    dry_run = request.form.get("dry_run") in ("1", "true", "on", "yes")
+    field_paths = field_paths_fn(language)
+    if not field_paths:
+        return jsonify(message="Unsupported language."), 400
+
+    if not dry_run:
+        approved = session.get(preview_session_key)
+        if not approved:
+            return jsonify(message="Run Preview date fixes before applying.", preview_required=True), 400
+        for key in ("listing_id", "language", "action", "module"):
+            if approved.get(key) != params.get(key):
+                return jsonify(message="Preview is out of date. Run preview again.", preview_stale=True), 400
+        if int(approved.get("records_matched") or 0) < 1:
+            return jsonify(message="Preview found no dates to fix; nothing to apply."), 400
+
+    my_collection = my_client["DynamicListings"][collection_name]
+    records = list(my_collection.find({"listing_id": listing_id}))
+
+    def do_update(filter_doc, set_fields):
+        my_collection.update_one({"_id": filter_doc["_id"]}, {"$set": set_fields})
+
+    result = fix_date_fields_on_records(
+        records,
+        field_paths=field_paths,
+        apply=not dry_run,
+        update_one=do_update if not dry_run else None,
+        record_label=record_label,
+    )
+
+    action = "Preview date fix" if dry_run else "Date fix"
+    add_log(
+        datetime.datetime.now(tz=datetime.timezone.utc),
+        session.get("username", "unknown"),
+        f"{log_label} {action} on {listing_id}: matched={result['records_matched']}",
+    )
+
+    truncated = " Preview list truncated to 200 rows." if result.get("preview_truncated") else ""
+    if dry_run:
+        message = (
+            f"{action}: scanned {result['records_scanned']} row(s), "
+            f"{result['records_matched']} date value(s) would be zero-padded.{truncated}"
+        )
+        session[preview_session_key] = {**params, "records_matched": result["records_matched"]}
+    else:
+        message = (
+            f"Updated {result['records_updated']} row(s) in {listing_id} "
+            f"({result['fields_updated']} date field value(s))."
+        )
+        session.pop(preview_session_key, None)
+
+    return jsonify(message=message, **result)
+
+
+_GA_BULK_PREVIEW_SESSION_KEY = "ga_bulk_preview_approved"
+_GA_DATE_PAD_PREVIEW_SESSION_KEY = "ga_date_pad_preview_approved"
+_SC_BULK_PREVIEW_SESSION_KEY = "sc_bulk_preview_approved"
+_SC_DATE_PAD_PREVIEW_SESSION_KEY = "sc_date_pad_preview_approved"
+
+
+@main.route("/bulk_update_ga", methods=["POST"])
+def bulk_update_ga():
+    return _run_listing_bulk_update(
+        collection_name="dl_ga_res_data_collection",
+        preview_session_key=_GA_BULK_PREVIEW_SESSION_KEY,
+        resolve_fields=resolve_ga_bulk_fields,
+        record_label=ga_record_label,
+        log_label="GA",
+    )
+
+
+@main.route("/fix_ga_dates", methods=["POST"])
+def fix_ga_dates():
+    return _run_listing_date_pad(
+        collection_name="dl_ga_res_data_collection",
+        preview_session_key=_GA_DATE_PAD_PREVIEW_SESSION_KEY,
+        field_paths_fn=ga_date_pad_field_paths,
+        record_label=ga_record_label,
+        log_label="GA",
+        module="ga",
+    )
+
+
+@main.route("/bulk_update_sc", methods=["POST"])
+def bulk_update_sc():
+    return _run_listing_bulk_update(
+        collection_name="dl_cd_data_collection",
+        preview_session_key=_SC_BULK_PREVIEW_SESSION_KEY,
+        resolve_fields=resolve_sc_bulk_fields,
+        record_label=sc_record_label,
+        log_label="SC",
+    )
+
+
+@main.route("/fix_sc_dates", methods=["POST"])
+def fix_sc_dates():
+    return _run_listing_date_pad(
+        collection_name="dl_cd_data_collection",
+        preview_session_key=_SC_DATE_PAD_PREVIEW_SESSION_KEY,
+        field_paths_fn=sc_date_pad_field_paths,
+        record_label=sc_record_label,
+        log_label="SC",
+        module="sc",
+    )

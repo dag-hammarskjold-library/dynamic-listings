@@ -8,10 +8,15 @@
             <li><a href="#users">Users</a></li>
             <li><a href="#logs">System logs</a></li>
             <li><a href="#security-council">Security Council</a></li>
+            <li><a href="#sc-bulk-find-replace">SC bulk find &amp; replace</a></li>
+            <li><a href="#sc-fix-date-padding">SC fix date day padding</a></li>
             <li><a href="#ga-resolutions">GA Resolutions</a></li>
+            <li><a href="#ga-bulk-find-replace">GA bulk find &amp; replace</a></li>
+            <li><a href="#ga-fix-date-padding">GA fix date day padding</a></li>
             <li><a href="#veto-list">Veto List</a></li>
             <li><a href="#veto-create-record">Creating a veto record (example)</a></li>
             <li><a href="#veto-bulk-find-replace">Veto bulk find &amp; replace</a></li>
+            <li><a href="#veto-fix-date-padding">Veto fix date day padding</a></li>
             <li><a href="#exporting">Exporting data</a></li>
             <li><a href="#refresh">Refresh from CDB</a></li>
             <li><a href="#troubleshooting">Troubleshooting</a></li>
@@ -134,6 +139,22 @@
                 <li><strong>Full JSON</strong> — download the listing as JSON.</li>
             </ul>
             <p>Editing is usually scoped to one language at a time (English, French, or Spanish), matching the language selector on the module page.</p>
+            <h3 id="sc-bulk-find-replace">Bulk find &amp; replace</h3>
+            <p>Click <strong>Bulk find &amp; replace</strong> on the Security Council module page to change the same text across many rows for the selected listing. Scope follows the listing and <strong>Language</strong> selectors at the top of the page (not a separate language control in the bulk panel).</p>
+            <ol>
+                <li>Choose listing and <strong>Language</strong>, then click <strong>Bulk find &amp; replace</strong>.</li>
+                <li>Pick a <strong>Column</strong> (meeting record, date, topic, or press release). For <strong>Press release</strong>, choose <strong>Link column part</strong> when needed.</li>
+                <li>Enter <strong>Find value</strong> and <strong>Replace with</strong>, then <strong>Preview matches</strong>.</li>
+                <li>Review the table, then <strong>Apply updates</strong> from the preview section.</li>
+            </ol>
+            <p>You must preview with the same settings before applying. Updates use <code>$set</code> on existing rows in <code>dl_cd_data_collection</code> only; no rows are deleted. Matching is a substring search on stored field values, not on composed HTML in the grid.</p>
+            <h3 id="sc-fix-date-padding">Fix date day padding</h3>
+            <p>Click <strong>Fix date day padding</strong> to pad single-digit days in the <strong>Date</strong> column for the selected listing and <strong>Language</strong> (for example <code>7 April 2026</code> → <code>07 April 2026</code> in the language’s <code>date</code> field).</p>
+            <ol>
+                <li>Click <strong>Fix date day padding</strong>, then <strong>Preview date fixes</strong>.</li>
+                <li>Review changes, then <strong>Apply date fixes</strong> from the preview section.</li>
+            </ol>
+            <p>Preview is required before apply, same as on the Veto List.</p>
         </section>
 
         <section id="ga-resolutions" class="help-section">
@@ -145,6 +166,20 @@
                 <li><strong>Refresh</strong> updates from CDB where configured.</li>
                 <li><strong>Display</strong>, <strong>Extract to Excel</strong>, and <strong>Extract to HTML</strong> mirror the live table.</li>
             </ul>
+            <h3 id="ga-bulk-find-replace">Bulk find &amp; replace</h3>
+            <p>Click <strong>Bulk find &amp; replace</strong> on the GA Resolutions module page to change text across many rows for the selected listing. The active <strong>Language</strong> at the top of the page determines which language fields are updated.</p>
+            <ol>
+                <li>Choose listing and <strong>Language</strong>, then open <strong>Bulk find &amp; replace</strong>.</li>
+                <li>Select a <strong>Column</strong> (resolution, plenary, agenda item, meeting record, date, vote, draft, title). Link columns (resolution, meeting record, draft, title) support <strong>Link column part</strong>.</li>
+                <li>Enter find/replace text, <strong>Preview matches</strong>, review, then <strong>Apply updates</strong>.</li>
+            </ol>
+            <p>Apply is allowed only after a matching preview. Changes are written with <code>$set</code> to <code>dl_ga_res_data_collection</code>; rows are not deleted.</p>
+            <h3 id="ga-fix-date-padding">Fix date day padding</h3>
+            <p>Click <strong>Fix date day padding</strong> to pad single-digit days for the selected listing and <strong>Language</strong> in the <strong>Date</strong> field and in meeting/vote text used for the combined Meeting Record / Date / Vote display (embedded dates such as <code>7 April 2026</code> become <code>07 April 2026</code>).</p>
+            <ol>
+                <li>Click <strong>Fix date day padding</strong>, then <strong>Preview date fixes</strong>.</li>
+                <li>Review the preview table, then <strong>Apply date fixes</strong>.</li>
+            </ol>
         </section>
 
         <section id="veto-list" class="help-section">
@@ -271,6 +306,14 @@
                 <li>When the preview looks correct, click <strong>Apply updates to N row(s)</strong> below the preview table. That button appears only after a successful preview. If you change any setting, run preview again before applying.</li>
             </ol>
             <p>Applying updates without a prior preview for the same settings is not allowed. This tool only changes text on existing veto rows in <code>dl_veto_data_collection</code> for the selected listing; it does not delete rows and does not change Security Council, GA, users, or other modules. Matching is a straight substring search in the stored field text (not in the composed HTML shown in the grid). Replacing in <strong>Record id (Veto_id)</strong> is only applied when the new id would not duplicate another row in the same listing.</p>
+            <h3 id="veto-fix-date-padding">Fix date day padding</h3>
+            <p>Click <strong>Fix date day padding</strong> (next to <strong>Bulk find &amp; replace</strong>) to change single-digit days in the <strong>Date</strong> column to two digits for the selected listing and <strong>Language</strong> (for example <code>7 April 2026</code> → <code>07 April 2026</code> in <code>date_en</code> when English is selected).</p>
+            <ol>
+                <li>Set <strong>Choose listing:</strong> and <strong>Language:</strong> at the top of the page.</li>
+                <li>Click <strong>Fix date day padding</strong>, then <strong>Preview date fixes</strong>.</li>
+                <li>Review the before/after table, then <strong>Apply date fixes to N row(s)</strong>.</li>
+            </ol>
+            <p>Only the date field for the selected language is updated. Rows are not deleted. <strong>Sort date</strong> is not changed. Preview is required before apply.</p>
             <h3>Field model</h3>
             <table class="help-table">
                 <thead>

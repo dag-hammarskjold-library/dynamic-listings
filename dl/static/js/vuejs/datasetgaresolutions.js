@@ -9,7 +9,7 @@ Vue.component('displaylistdatasetgaresolutionscomponent',{
                   <label for="browser" class="form-label">
                     Choose your meeting from the list:
                   </label>
-                  <select class="form-select" aria-label="Default select example" name="listofmeetings" id="listofmeetings">
+                  <select class="form-select" aria-label="Default select example" name="listofmeetings" id="listofmeetings" @change="onListingLanguageChange()">
                 <option v-for="meeting in meetingsIds" v-bind:value="meeting">{{meeting}}</option>
               </select> 
                 </div>
@@ -18,13 +18,14 @@ Vue.component('displaylistdatasetgaresolutionscomponent',{
                   <label for="listoflanguages" class="form-label">
                     Choose your language from the list:
                   </label>
-              <select class="form-select" aria-label="Default select example" name="listoflanguages" id="listoflanguages">
+              <select class="form-select" aria-label="Default select example" name="listoflanguages" id="listoflanguages" @change="onListingLanguageChange()">
                     <option value="FR">🇫🇷 French</option>
                     <option value="EN" selected="selected">🇺🇸 English</option>
                     <option value="ES">🇪🇸 Spanish</option>
               </select>
             </div>
             </div>
+              <listing-bulk-toolbar ref="listingBulk" module="ga" />
               
               <div class="row mt-4">
                 <div class="col">
@@ -861,6 +862,12 @@ Vue.component('displaylistdatasetgaresolutionscomponent',{
     },
 
     methods:{
+      onListingLanguageChange() {
+        const toolbar = this.$refs.listingBulk;
+        if (toolbar && toolbar.onListingOrLanguageChange) {
+          toolbar.onListingOrLanguageChange();
+        }
+      },
       
       showMyModal() {
         
